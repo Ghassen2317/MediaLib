@@ -1,0 +1,108 @@
+﻿@page "/gestion/emprunts"
+@rendermode InteractiveServer
+@inject HttpClient Http
+
+<AuthorizeContent Roles="Bibliothecaire,Admin">
+<PageTitle>Gestion des emprunts - MediaLib</PageTitle>
+
+<h1>Emprunts actifs & historique</h1>
+
+@if (!string.IsNullOrWhiteSpace(_message))
+{
+    <div class="alert @_messageClass">@_message</div>
+}
+
+@if (_loading)
+{
+    <p>Chargement...</p>
+}
+else
+{
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Livre</th>
+                <th>Membre</th>
+                <th>Emprunté le</th>
+                <th>Retour prévu</th>
+                <th>Statut</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var e in _emprunts)
+            {
+                var returned = e.DateRetourEffective.HasValue;
+                <tr>
+                    <td>@e.LivreTitre</td>
+                    <td>@e.UtilisateurNomComplet</td>
+                    <td>@e.DateEmprunt.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                    <td>@e.DateRetourPrevue.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                    <td>
+                        @if (returned)
+                        {
+                            <span class="badge bg-secondary">Retourné</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-success">En cours</span>
+                        }
+                    </td>
+                    <td class="text-end">
+                        @if (!returned)
+                        {
+                            <button class="btn btn-sm btn-primary" @onclick="@(() => MarquerRetour(e.Id))">
+                                Enregistrer le retour
+                            </button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+</AuthorizeContent>
+
+@code {
+    private List<EmpruntDto> _emprunts = [];
+    private bool _loading = true;
+    private string? _message;
+    private string _messageClass = "alert-info";
+
+    protected override async Task OnInitializedAsync() => await LoadEmprunts();
+
+    private async Task LoadEmprunts()
+    {
+        _loading = true;
+        try
+        {
+            _emprunts = await Http.GetFromJsonAsync<List<EmpruntDto>>("/api/emprunts") ?? [];
+        }
+        catch (HttpRequestException ex)
+        {
+            _messageClass = "alert-danger";
+            _message = $"Impossible de charger les emprunts ({ex.StatusCode}).";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task MarquerRetour(int empruntId)
+    {
+        _message = null;
+        var resp = await Http.PostAsync($"/api/emprunts/{empruntId}/retour", null);
+        if (resp.IsSuccessStatusCode)
+        {
+            _messageClass = "alert-success";
+            _message = "Retour enregistré et stock mis à jour.";
+            await LoadEmprunts();
+        }
+        else
+        {
+            _messageClass = "alert-danger";
+            _message = $"Erreur lors du retour (HTTP {(int)resp.StatusCode}).";
+        }
+    }
+}

@@ -1,0 +1,117 @@
+﻿@page "/profil"
+@rendermode InteractiveServer
+@inject HttpClient Http
+
+<AuthorizeContent>
+<PageTitle>Profil - MediaLib</PageTitle>
+
+<h1>Profil</h1>
+
+@if (!string.IsNullOrWhiteSpace(_message))
+{
+    <div class="alert @_messageClass" role="alert">@_message</div>
+}
+
+@if (_loading)
+{
+    <p>Chargement du profil...</p>
+}
+else if (_profile is not null)
+{
+    <div class="card" style="max-width: 32rem;">
+        <div class="card-body">
+            <h5 class="card-title">@_profile.Prenom @_profile.Nom</h5>
+            <p class="card-text mb-1"><strong>Email :</strong> @_profile.Email</p>
+            <p class="card-text mb-0">
+                <strong>Rôles :</strong>
+                @string.Join(", ", _profile.Roles)
+            </p>
+        </div>
+    </div>
+
+    <div class="card mt-4" style="max-width: 32rem;">
+        <div class="card-body">
+            <h2 class="h5 card-title">Modifier mon profil</h2>
+            <EditForm Model="_editModel" OnValidSubmit="SaveProfileAsync">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <div class="mb-3">
+                    <label class="form-label" for="profile-first-name">Prénom</label>
+                    <InputText id="profile-first-name" class="form-control" @bind-Value="_editModel.Prenom" />
+                    <ValidationMessage For="() => _editModel.Prenom" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="profile-last-name">Nom</label>
+                    <InputText id="profile-last-name" class="form-control" @bind-Value="_editModel.Nom" />
+                    <ValidationMessage For="() => _editModel.Nom" />
+                </div>
+
+                <button type="submit" class="btn btn-primary" disabled="@_saving">
+                    @(_saving ? "Enregistrement..." : "Enregistrer")
+                </button>
+            </EditForm>
+        </div>
+    </div>
+}
+</AuthorizeContent>
+
+@code {
+    private UserProfileDto? _profile;
+    private readonly UpdateProfileRequest _editModel = new();
+    private bool _loading = true;
+    private bool _saving;
+    private string? _message;
+    private string _messageClass = "alert-info";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _profile = await Http.GetFromJsonAsync<UserProfileDto>("/api/auth/moi");
+            if (_profile is not null)
+            {
+                _editModel.Nom = _profile.Nom;
+                _editModel.Prenom = _profile.Prenom;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            _messageClass = "alert-danger";
+            _message = $"Impossible de charger le profil ({ex.StatusCode}).";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SaveProfileAsync()
+    {
+        _saving = true;
+        _message = null;
+        try
+        {
+            using var response = await Http.PutAsJsonAsync("/api/auth/moi", _editModel);
+            if (!response.IsSuccessStatusCode)
+            {
+                _messageClass = "alert-danger";
+                _message = $"Modification impossible (HTTP {(int)response.StatusCode}).";
+                return;
+            }
+
+            _profile = await response.Content.ReadFromJsonAsync<UserProfileDto>();
+            _messageClass = "alert-success";
+            _message = "Profil mis à jour.";
+        }
+        catch (HttpRequestException ex)
+        {
+            _messageClass = "alert-danger";
+            _message = $"Erreur lors de la mise à jour ({ex.StatusCode}).";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

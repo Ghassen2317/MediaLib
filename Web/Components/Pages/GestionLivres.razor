@@ -1,0 +1,539 @@
+@page "/gestion/livres"
+@rendermode InteractiveServer
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+<AuthorizeContent Roles="Bibliothecaire,Admin">
+<PageTitle>Gestion du catalogue - MediaLib</PageTitle>
+
+<h1>Gestion du catalogue</h1>
+
+@if (!string.IsNullOrWhiteSpace(_message))
+{
+    <div class="alert @_messageClass" role="alert">@_message</div>
+}
+
+<section class="card mb-4">
+    <div class="card-body">
+        <h2 class="h5 card-title">@(_editingBookId.HasValue ? "Modifier un livre" : "Ajouter un livre")</h2>
+        <EditForm Model="_bookModel" OnValidSubmit="SaveLivreAsync">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">Titre</label>
+                    <InputText class="form-control" @bind-Value="_bookModel.Titre" />
+                    <ValidationMessage For="() => _bookModel.Titre" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">ISBN</label>
+                    <InputText class="form-control" @bind-Value="_bookModel.ISBN" />
+                    <ValidationMessage For="() => _bookModel.ISBN" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Année de publication</label>
+                    <InputNumber class="form-control" @bind-Value="_bookModel.AnneePublication" />
+                    <ValidationMessage For="() => _bookModel.AnneePublication" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Résumé</label>
+                    <InputTextArea class="form-control" @bind-Value="_bookModel.Resume" />
+                    <ValidationMessage For="() => _bookModel.Resume" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Auteur</label>
+                    <InputSelect class="form-select" @bind-Value="_bookModel.AuteurId">
+                        <option value="0">Choisir un auteur</option>
+                        @foreach (var author in _authors)
+                        {
+                            <option value="@author.Id">@author.Prenom @author.Nom</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => _bookModel.AuteurId" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Catégorie</label>
+                    <InputSelect class="form-select" @bind-Value="_bookModel.CategorieId">
+                        <option value="0">Choisir une catégorie</option>
+                        @foreach (var category in _categories)
+                        {
+                            <option value="@category.Id">@category.Libelle</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => _bookModel.CategorieId" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Exemplaires</label>
+                    <InputNumber class="form-control" min="0" @bind-Value="_bookModel.NombreExemplaires" />
+                    <ValidationMessage For="() => _bookModel.NombreExemplaires" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Disponibles</label>
+                    <InputNumber class="form-control" min="0" @bind-Value="_bookModel.NombreDisponibles" />
+                    <ValidationMessage For="() => _bookModel.NombreDisponibles" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">URL de couverture (facultatif)</label>
+                    <InputText class="form-control" @bind-Value="_bookModel.CouvertureUrl" />
+                    <ValidationMessage For="() => _bookModel.CouvertureUrl" />
+                </div>
+            </div>
+            <div class="mt-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary" disabled="@_saving">
+                    @(_saving ? "Enregistrement..." : _editingBookId.HasValue ? "Enregistrer" : "Ajouter")
+                </button>
+                @if (_editingBookId.HasValue)
+                {
+                    <button type="button" class="btn btn-outline-secondary" @onclick="CancelEditLivre">
+                        Annuler
+                    </button>
+                }
+            </div>
+        </EditForm>
+    </div>
+</section>
+
+<section class="mb-5">
+    <h2 class="h4">Livres</h2>
+    @if (_loading)
+    {
+        <p>Chargement...</p>
+    }
+    else if (_books.Count == 0)
+    {
+        <p>Aucun livre dans le catalogue.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th>Titre</th>
+                        <th>ISBN</th>
+                        <th>Auteur</th>
+                        <th>Catégorie</th>
+                        <th>Disponibilité</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var book in _books)
+                    {
+                        <tr>
+                            <td>@book.Titre</td>
+                            <td>@book.ISBN</td>
+                            <td>@book.AuteurNomComplet</td>
+                            <td>@book.CategorieLibelle</td>
+                            <td>@book.NombreDisponibles / @book.NombreExemplaires</td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-primary me-1"
+                                        disabled="@_saving" @onclick="() => EditLivreAsync(book.Id)">
+                                    Modifier
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger"
+                                        disabled="@_saving" @onclick="() => DeleteLivreAsync(book.Id, book.Titre)">
+                                    Supprimer
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<div class="row g-4">
+    <section class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h4">Auteurs</h2>
+                <EditForm Model="_authorModel" OnValidSubmit="SaveAuteurAsync">
+                    <DataAnnotationsValidator />
+                    <div class="row g-2">
+                        <div class="col-sm-6">
+                            <label class="form-label">Prénom</label>
+                            <InputText class="form-control" @bind-Value="_authorModel.Prenom" />
+                            <ValidationMessage For="() => _authorModel.Prenom" />
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label">Nom</label>
+                            <InputText class="form-control" @bind-Value="_authorModel.Nom" />
+                            <ValidationMessage For="() => _authorModel.Nom" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Biographie</label>
+                            <InputTextArea class="form-control" @bind-Value="_authorModel.Biographie" />
+                            <ValidationMessage For="() => _authorModel.Biographie" />
+                        </div>
+                    </div>
+                    <div class="mt-2 d-flex gap-2">
+                        <button type="submit" class="btn btn-sm btn-primary" disabled="@_saving">
+                            @(_editingAuthorId.HasValue ? "Enregistrer l'auteur" : "Ajouter l'auteur")
+                        </button>
+                        @if (_editingAuthorId.HasValue)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CancelEditAuteur">
+                                Annuler
+                            </button>
+                        }
+                    </div>
+                </EditForm>
+
+                <div class="table-responsive mt-3">
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>Auteur</th><th class="text-end">Actions</th></tr></thead>
+                        <tbody>
+                            @foreach (var author in _authors)
+                            {
+                                <tr>
+                                    <td>@author.Prenom @author.Nom</td>
+                                    <td class="text-end text-nowrap">
+                                        <button type="button" class="btn btn-sm btn-outline-primary me-1"
+                                                @onclick="() => EditAuteur(author)">Modifier</button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => DeleteAuteurAsync(author)">Supprimer</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h4">Catégories</h2>
+                <EditForm Model="_categoryModel" OnValidSubmit="SaveCategorieAsync">
+                    <DataAnnotationsValidator />
+                    <label class="form-label">Libellé</label>
+                    <InputText class="form-control" @bind-Value="_categoryModel.Libelle" />
+                    <ValidationMessage For="() => _categoryModel.Libelle" />
+                    <div class="mt-2 d-flex gap-2">
+                        <button type="submit" class="btn btn-sm btn-primary" disabled="@_saving">
+                            @(_editingCategoryId.HasValue ? "Enregistrer" : "Ajouter")
+                        </button>
+                        @if (_editingCategoryId.HasValue)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CancelEditCategorie">
+                                Annuler
+                            </button>
+                        }
+                    </div>
+                </EditForm>
+
+                <div class="table-responsive mt-3">
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>Catégorie</th><th class="text-end">Actions</th></tr></thead>
+                        <tbody>
+                            @foreach (var category in _categories)
+                            {
+                                <tr>
+                                    <td>@category.Libelle</td>
+                                    <td class="text-end text-nowrap">
+                                        <button type="button" class="btn btn-sm btn-outline-primary me-1"
+                                                @onclick="() => EditCategorie(category)">Modifier</button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => DeleteCategorieAsync(category)">Supprimer</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+</AuthorizeContent>
+
+@code {
+    private List<LivreSummaryDto> _books = [];
+    private List<AuteurDto> _authors = [];
+    private List<CategorieDto> _categories = [];
+    private UpdateLivreRequest _bookModel = NewBookModel();
+    private UpsertAuteurRequest _authorModel = new();
+    private UpsertCategorieRequest _categoryModel = new();
+    private int? _editingBookId;
+    private int? _editingAuthorId;
+    private int? _editingCategoryId;
+    private bool _loading = true;
+    private bool _saving;
+    private string? _message;
+    private string _messageClass = "alert-info";
+
+    protected override async Task OnInitializedAsync() => await LoadDataAsync();
+
+    private async Task LoadDataAsync()
+    {
+        _loading = true;
+        try
+        {
+            _authors = await Http.GetFromJsonAsync<List<AuteurDto>>("/api/auteurs") ?? [];
+            _categories = await Http.GetFromJsonAsync<List<CategorieDto>>("/api/categories") ?? [];
+            var result = await Http.GetFromJsonAsync<PagedResult<LivreSummaryDto>>(
+                "/api/livres?page=1&pageSize=100"
+            );
+            _books = result?.Items.ToList() ?? [];
+        }
+        catch (HttpRequestException ex)
+        {
+            SetMessage($"Impossible de charger le catalogue ({ex.StatusCode}).", true);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SaveLivreAsync()
+    {
+        _saving = true;
+        try
+        {
+            using var response = _editingBookId is int id
+                ? await Http.PutAsJsonAsync($"/api/livres/{id}", _bookModel)
+                : await Http.PostAsJsonAsync("/api/livres", _bookModel);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                await SetResponseErrorAsync(response, "Enregistrement du livre impossible");
+                return;
+            }
+
+            SetMessage(_editingBookId.HasValue ? "Livre modifié." : "Livre ajouté au catalogue.", false);
+            CancelEditLivre();
+            await LoadDataAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            SetMessage($"Erreur lors de l'enregistrement du livre ({ex.StatusCode}).", true);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task EditLivreAsync(int id)
+    {
+        try
+        {
+            var livre = await Http.GetFromJsonAsync<LivreDetailDto>($"/api/livres/{id}");
+            if (livre is null)
+            {
+                SetMessage("Livre introuvable.", true);
+                return;
+            }
+
+            _editingBookId = id;
+            _bookModel = new UpdateLivreRequest
+            {
+                Titre = livre.Titre,
+                ISBN = livre.ISBN,
+                Resume = livre.Resume,
+                AnneePublication = livre.AnneePublication,
+                NombreExemplaires = livre.NombreExemplaires,
+                NombreDisponibles = livre.NombreDisponibles,
+                CouvertureUrl = livre.CouvertureUrl,
+                AuteurId = livre.AuteurId,
+                CategorieId = livre.CategorieId,
+            };
+        }
+        catch (HttpRequestException ex)
+        {
+            SetMessage($"Impossible de charger le livre ({ex.StatusCode}).", true);
+        }
+    }
+
+    private async Task DeleteLivreAsync(int id, string titre)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Supprimer le livre « {titre} » ?"))
+            return;
+
+        try
+        {
+            using var response = await Http.DeleteAsync($"/api/livres/{id}");
+            if (!response.IsSuccessStatusCode)
+            {
+                await SetResponseErrorAsync(response, "Suppression du livre impossible");
+                return;
+            }
+
+            SetMessage("Livre supprimé.", false);
+            await LoadDataAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            SetMessage($"Erreur lors de la suppression ({ex.StatusCode}).", true);
+        }
+    }
+
+    private async Task SaveAuteurAsync()
+    {
+        _saving = true;
+        try
+        {
+            using var response = _editingAuthorId is int id
+                ? await Http.PutAsJsonAsync($"/api/auteurs/{id}", _authorModel)
+                : await Http.PostAsJsonAsync("/api/auteurs", _authorModel);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                await SetResponseErrorAsync(response, "Enregistrement de l'auteur impossible");
+                return;
+            }
+
+            SetMessage(_editingAuthorId.HasValue ? "Auteur modifié." : "Auteur ajouté.", false);
+            CancelEditAuteur();
+            await LoadDataAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            SetMessage($"Erreur lors de l'enregistrement de l'auteur ({ex.StatusCode}).", true);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void EditAuteur(AuteurDto author)
+    {
+        _editingAuthorId = author.Id;
+        _authorModel = new UpsertAuteurRequest
+        {
+            Nom = author.Nom,
+            Prenom = author.Prenom,
+            Biographie = author.Biographie,
+        };
+    }
+
+    private async Task DeleteAuteurAsync(AuteurDto author)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Supprimer l'auteur « {author.Prenom} {author.Nom} » ?"))
+            return;
+
+        try
+        {
+            using var response = await Http.DeleteAsync($"/api/auteurs/{author.Id}");
+            if (!response.IsSuccessStatusCode)
+            {
+                await SetResponseErrorAsync(response, "Suppression de l'auteur impossible");
+                return;
+            }
+
+            SetMessage("Auteur supprimé.", false);
+            await LoadDataAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            SetMessage($"Erreur lors de la suppression de l'auteur ({ex.StatusCode}).", true);
+        }
+    }
+
+    private async Task SaveCategorieAsync()
+    {
+        _saving = true;
+        try
+        {
+            using var response = _editingCategoryId is int id
+                ? await Http.PutAsJsonAsync($"/api/categories/{id}", _categoryModel)
+                : await Http.PostAsJsonAsync("/api/categories", _categoryModel);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                await SetResponseErrorAsync(response, "Enregistrement de la catégorie impossible");
+                return;
+            }
+
+            SetMessage(_editingCategoryId.HasValue ? "Catégorie modifiée." : "Catégorie ajoutée.", false);
+            CancelEditCategorie();
+            await LoadDataAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            SetMessage($"Erreur lors de l'enregistrement de la catégorie ({ex.StatusCode}).", true);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void EditCategorie(CategorieDto category)
+    {
+        _editingCategoryId = category.Id;
+        _categoryModel = new UpsertCategorieRequest { Libelle = category.Libelle };
+    }
+
+    private async Task DeleteCategorieAsync(CategorieDto category)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Supprimer la catégorie « {category.Libelle} » ?"))
+            return;
+
+        try
+        {
+            using var response = await Http.DeleteAsync($"/api/categories/{category.Id}");
+            if (!response.IsSuccessStatusCode)
+            {
+                await SetResponseErrorAsync(response, "Suppression de la catégorie impossible");
+                return;
+            }
+
+            SetMessage("Catégorie supprimée.", false);
+            await LoadDataAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            SetMessage($"Erreur lors de la suppression de la catégorie ({ex.StatusCode}).", true);
+        }
+    }
+
+    private void CancelEditLivre()
+    {
+        _editingBookId = null;
+        _bookModel = NewBookModel();
+    }
+
+    private void CancelEditAuteur()
+    {
+        _editingAuthorId = null;
+        _authorModel = new UpsertAuteurRequest();
+    }
+
+    private void CancelEditCategorie()
+    {
+        _editingCategoryId = null;
+        _categoryModel = new UpsertCategorieRequest();
+    }
+
+    private async Task SetResponseErrorAsync(HttpResponseMessage response, string message)
+    {
+        var detail = await response.Content.ReadAsStringAsync();
+        SetMessage(
+            string.IsNullOrWhiteSpace(detail)
+                ? $"{message} (HTTP {(int)response.StatusCode})."
+                : $"{message} : {detail}",
+            true
+        );
+    }
+
+    private void SetMessage(string text, bool isError)
+    {
+        _message = text;
+        _messageClass = isError ? "alert-danger" : "alert-success";
+    }
+
+    private static UpdateLivreRequest NewBookModel() =>
+        new()
+        {
+            AnneePublication = DateTime.UtcNow.Year,
+            NombreExemplaires = 1,
+            NombreDisponibles = 1,
+        };
+}

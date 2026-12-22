@@ -1,0 +1,43 @@
+@Api_HostAddress = https://localhost:7076
+@accessToken = paste-access-token-here
+@userId = paste-user-id-here
+
+### Read own profile
+GET {{Api_HostAddress}}/api/auth/moi
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Update own profile
+PUT {{Api_HostAddress}}/api/auth/moi
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "nom": "Nouveau nom",
+  "prenom": "Nouveau prénom"
+}
+
+### List users (Admin)
+GET {{Api_HostAddress}}/api/utilisateurs
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Change user role (Admin)
+PUT {{Api_HostAddress}}/api/utilisateurs/{{userId}}/role
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "role": "Bibliothecaire"
+}
+
+### Deactivate user (Admin)
+PUT {{Api_HostAddress}}/api/utilisateurs/{{userId}}/statut
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "estActif": false
+}

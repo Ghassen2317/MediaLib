@@ -1,0 +1,225 @@
+@page "/catalogue"
+@rendermode InteractiveServer
+@inject HttpClient Http
+
+<PageTitle>Catalogue - MediaLib</PageTitle>
+
+<h1>Catalogue</h1>
+
+<div class="row g-2 align-items-end mb-3">
+    <div class="col-md-5">
+        <label class="form-label" for="catalogue-search">Recherche</label>
+        <input id="catalogue-search" class="form-control" @bind="_search"
+               @bind:event="oninput" @onkeydown="OnSearchKeyDown" />
+    </div>
+    <div class="col-md-3">
+        <label class="form-label" for="catalogue-category">Catégorie</label>
+        <select id="catalogue-category" class="form-select" value="@_categoryId"
+                @onchange="OnCategoryChanged">
+            <option value="">Toutes les catégories</option>
+            @foreach (var category in _categories)
+            {
+                <option value="@category.Id">@category.Libelle</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label" for="catalogue-sort">Trier par</label>
+        <select id="catalogue-sort" class="form-select" value="@_sort"
+                @onchange="OnSortChanged">
+            <option value="titre">Titre</option>
+            <option value="auteur">Auteur</option>
+            <option value="annee">Année</option>
+            <option value="disponibilite">Disponibilité</option>
+        </select>
+    </div>
+    <div class="col-md-2">
+        <button type="button" class="btn btn-primary w-100" @onclick="SearchAsync">
+            Rechercher
+        </button>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label" for="catalogue-order">Ordre</label>
+        <select id="catalogue-order" class="form-select" value="@_descending"
+                @onchange="OnOrderChanged">
+            <option value="false">Croissant</option>
+            <option value="true">Décroissant</option>
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label" for="catalogue-page-size">Résultats par page</label>
+        <select id="catalogue-page-size" class="form-select" value="@_pageSize"
+                @onchange="OnPageSizeChanged">
+            <option value="10">10</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+        </select>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger" role="alert">@_error</div>
+}
+
+@if (_loading)
+{
+    <p>Chargement du catalogue...</p>
+}
+else if (_result is null || _result.Items.Count == 0)
+{
+    <p>Aucun livre ne correspond à votre recherche.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>Livre</th>
+                    <th>Auteur</th>
+                    <th>Catégorie</th>
+                    <th>Année</th>
+                    <th>Disponibilité</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var book in _result.Items)
+                {
+                    <tr>
+                        <td>
+                            <a href="@($"livres/{book.Id}")">@book.Titre</a>
+                            <div class="small text-muted">ISBN : @book.ISBN</div>
+                        </td>
+                        <td>@book.AuteurNomComplet</td>
+                        <td>@book.CategorieLibelle</td>
+                        <td>@book.AnneePublication</td>
+                        <td>
+                            <span class="badge @(book.NombreDisponibles > 0 ? "bg-success" : "bg-secondary")">
+                                @book.NombreDisponibles / @book.NombreExemplaires
+                            </span>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>
+            Page @_result.Page sur @Math.Max(1, _result.TotalPages)
+            (@_result.TotalCount résultat(s))
+        </span>
+        <div class="btn-group" role="group" aria-label="Pagination">
+            <button type="button" class="btn btn-outline-primary"
+                    disabled="@(_result.Page <= 1 || _loading)"
+                    @onclick="() => LoadPageAsync(_result.Page - 1)">
+                Précédent
+            </button>
+            <button type="button" class="btn btn-outline-primary"
+                    disabled="@(_result.Page >= _result.TotalPages || _loading)"
+                    @onclick="() => LoadPageAsync(_result.Page + 1)">
+                Suivant
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    private List<CategorieDto> _categories = [];
+    private PagedResult<LivreSummaryDto>? _result;
+    private string _search = string.Empty;
+    private string _categoryId = string.Empty;
+    private string _sort = "titre";
+    private string _descending = "false";
+    private int _pageSize = 10;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _categories = await Http.GetFromJsonAsync<List<CategorieDto>>("/api/categories") ?? [];
+        }
+        catch (HttpRequestException ex)
+        {
+            _error = $"Impossible de charger les catégories ({ex.StatusCode}).";
+        }
+
+        await LoadPageAsync(1);
+    }
+
+    private Task SearchAsync() => LoadPageAsync(1);
+
+    private async Task OnSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+            await SearchAsync();
+    }
+
+    private Task OnCategoryChanged(ChangeEventArgs args)
+    {
+        _categoryId = args.Value?.ToString() ?? string.Empty;
+        return LoadPageAsync(1);
+    }
+
+    private Task OnSortChanged(ChangeEventArgs args)
+    {
+        _sort = args.Value?.ToString() ?? "titre";
+        return LoadPageAsync(1);
+    }
+
+    private Task OnOrderChanged(ChangeEventArgs args)
+    {
+        _descending = args.Value?.ToString() ?? "false";
+        return LoadPageAsync(1);
+    }
+
+    private Task OnPageSizeChanged(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var pageSize))
+            _pageSize = pageSize;
+        return LoadPageAsync(1);
+    }
+
+    private async Task LoadPageAsync(int page)
+    {
+        _loading = true;
+        _error = null;
+        var query = new List<string>
+        {
+            $"page={page}",
+            $"pageSize={_pageSize}",
+            $"tri={Uri.EscapeDataString(_sort)}",
+            $"desc={_descending}",
+        };
+
+        if (!string.IsNullOrWhiteSpace(_search))
+            query.Add($"recherche={Uri.EscapeDataString(_search.Trim())}");
+        if (int.TryParse(_categoryId, out var categoryId))
+            query.Add($"categorieId={categoryId}");
+
+        try
+        {
+            var response = await Http.GetAsync($"/api/livres?{string.Join("&", query)}");
+            if (!response.IsSuccessStatusCode)
+            {
+                _error = $"Impossible de charger le catalogue (HTTP {(int)response.StatusCode}).";
+                _result = null;
+                return;
+            }
+
+            _result = await response.Content.ReadFromJsonAsync<PagedResult<LivreSummaryDto>>();
+        }
+        catch (HttpRequestException ex)
+        {
+            _error = $"Impossible de charger le catalogue ({ex.StatusCode}).";
+            _result = null;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

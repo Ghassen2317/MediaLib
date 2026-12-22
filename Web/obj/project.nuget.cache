@@ -1,0 +1,29 @@
+{
+  "version": 2,
+  "dgSpecHash": "HppC8KDYm1k=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\ghass\\Desktop\\MediaLib\\Web\\Web.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\ghass\\.nuget\\packages\\microsoft.aspnetcore.app.internal.assets\\10.0.16\\microsoft.aspnetcore.app.internal.assets.10.0.16.nupkg.sha512",
+    "C:\\Users\\ghass\\.nuget\\packages\\microsoft.bcl.cryptography\\10.0.2\\microsoft.bcl.cryptography.10.0.2.nupkg.sha512",
+    "C:\\Users\\ghass\\.nuget\\packages\\microsoft.identitymodel.abstractions\\8.25.0\\microsoft.identitymodel.abstractions.8.25.0.nupkg.sha512",
+    "C:\\Users\\ghass\\.nuget\\packages\\microsoft.identitymodel.jsonwebtokens\\8.25.0\\microsoft.identitymodel.jsonwebtokens.8.25.0.nupkg.sha512",
+    "C:\\Users\\ghass\\.nuget\\packages\\microsoft.identitymodel.logging\\8.25.0\\microsoft.identitymodel.logging.8.25.0.nupkg.sha512",
+    "C:\\Users\\ghass\\.nuget\\packages\\microsoft.identitymodel.tokens\\8.25.0\\microsoft.identitymodel.tokens.8.25.0.nupkg.sha512",
+    "C:\\Users\\ghass\\.nuget\\packages\\system.identitymodel.tokens.jwt\\8.25.0\\system.identitymodel.tokens.jwt.8.25.0.nupkg.sha512"
+  ],
+  "logs": [
+    {
+      "code": "NU1903",
+      "level": "Warning",
+      "message": "Le package 'Microsoft.Bcl.Cryptography' 10.0.2 présente une vulnérabilité de gravité élevé(e) connue, https://github.com/advisories/GHSA-jhxf-6qff-p2jg.",
+      "projectPath": "C:\\Users\\ghass\\Desktop\\MediaLib\\Web\\Web.csproj",
+      "warningLevel": 1,
+      "filePath": "C:\\Users\\ghass\\Desktop\\MediaLib\\Web\\Web.csproj",
+      "libraryId": "Microsoft.Bcl.Cryptography",
+      "targetGraphs": [
+        "net10.0"
+      ]
+    }
+  ]
+}

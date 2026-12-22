@@ -1,0 +1,108 @@
+﻿@inject NavigationManager Nav
+@inject JwtAuthStateProvider AuthStateProvider
+
+<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="">MediaLib</a>
+    </div>
+</div>
+
+<div class="nav-scrollable">
+    <nav class="nav flex-column">
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                Accueil
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="catalogue">
+                Catalogue
+            </NavLink>
+        </div>
+
+        <AuthorizeView>
+            <Authorized>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="mes-emprunts">
+                        Mes emprunts
+                    </NavLink>
+                </div>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="profil">
+                        Profil
+                    </NavLink>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Bibliothecaire,Admin">
+            <Authorized>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="gestion/livres">
+                        Gestion catalogue
+                    </NavLink>
+                </div>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="suivi-emprunts">
+                        Suivi des emprunts
+                    </NavLink>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Admin">
+            <Authorized>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="admin/utilisateurs">
+                        Administration
+                    </NavLink>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+
+        <hr class="text-light mx-3" />
+
+        <AuthorizeView>
+            <Authorized>
+                <div class="nav-item px-3 text-light small mb-2">
+                    @context.User.Identity?.Name
+                </div>
+                <div class="nav-item px-3">
+                    <button class="btn btn-outline-light btn-sm w-100" @onclick="HandleLogout">
+                        Déconnexion
+                    </button>
+                </div>
+            </Authorized>
+            <NotAuthorized>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="@LoginUrl">
+                        Connexion
+                    </NavLink>
+                </div>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="inscription">
+                        Inscription
+                    </NavLink>
+                </div>
+            </NotAuthorized>
+        </AuthorizeView>
+    </nav>
+</div>
+
+@code {
+    private string LoginUrl
+    {
+        get
+        {
+            var relative = Nav.ToBaseRelativePath(Nav.Uri);
+            var returnUrl = string.IsNullOrWhiteSpace(relative) ? "/" : "/" + relative.TrimStart('/');
+            return $"connexion?returnUrl={Uri.EscapeDataString(returnUrl)}";
+        }
+    }
+
+    private async Task HandleLogout()
+    {
+        await AuthStateProvider.LogoutAsync();
+        Nav.NavigateTo("/", forceLoad: false);
+    }
+}

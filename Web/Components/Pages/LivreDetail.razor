@@ -1,0 +1,137 @@
+﻿@page "/livres/{Id:int}"
+@rendermode InteractiveServer
+@inject HttpClient Http
+@inject NavigationManager Nav
+
+<PageTitle>@(_livre?.Titre ?? "Détail du livre") - MediaLib</PageTitle>
+
+<div class="mb-3">
+    <a class="btn btn-sm btn-outline-secondary" href="">← Retour au catalogue</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_message))
+{
+    <div class="alert @_messageClass">@_message</div>
+}
+
+@if (_loading)
+{
+    <p>Chargement...</p>
+}
+else if (_livre is null)
+{
+    <div class="alert alert-warning">Livre introuvable.</div>
+}
+else
+{
+    <div class="card">
+        <div class="card-body">
+            <h1 class="h3 card-title">@_livre.Titre</h1>
+            <h6 class="card-subtitle mb-3 text-muted">
+                @_livre.AuteurNomComplet · @_livre.CategorieLibelle
+            </h6>
+
+            <dl class="row mb-3">
+                <dt class="col-sm-3">ISBN</dt>
+                <dd class="col-sm-9">@_livre.ISBN</dd>
+
+                <dt class="col-sm-3">Année</dt>
+                <dd class="col-sm-9">@_livre.AnneePublication</dd>
+
+                <dt class="col-sm-3">Disponibilité</dt>
+                <dd class="col-sm-9">@_livre.NombreDisponibles / @_livre.NombreExemplaires</dd>
+            </dl>
+
+            @if (!string.IsNullOrWhiteSpace(_livre.CouvertureUrl))
+            {
+                <img class="img-fluid mb-3" src="@_livre.CouvertureUrl" alt="Couverture de @_livre.Titre"
+                     style="max-height: 24rem;" />
+            }
+
+            @if (!string.IsNullOrWhiteSpace(_livre.Resume))
+            {
+                <p class="card-text">@_livre.Resume</p>
+            }
+
+            <AuthorizeView>
+                <Authorized>
+                    <button class="btn btn-success"
+                            disabled="@(_livre.NombreDisponibles <= 0 || _submitting)"
+                            @onclick="Emprunter">
+                        @(_submitting ? "Traitement..." : "Emprunter ce livre")
+                    </button>
+                </Authorized>
+                <NotAuthorized>
+                    <a class="btn btn-primary"
+                       href="@($"connexion?returnUrl={Uri.EscapeDataString($"/livres/{Id}")}")">
+                        Se connecter pour emprunter
+                    </a>
+                </NotAuthorized>
+            </AuthorizeView>
+
+            <AuthorizeView Roles="Bibliothecaire,Admin">
+                <Authorized>
+                    <BookReturnActions LivreId="@Id" OnReturned="LoadLivre" />
+                </Authorized>
+            </AuthorizeView>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private LivreDetailDto? _livre;
+    private bool _loading = true;
+    private bool _submitting;
+    private string? _message;
+    private string _messageClass = "alert-info";
+
+    protected override async Task OnParametersSetAsync() => await LoadLivre();
+
+    private async Task LoadLivre()
+    {
+        _loading = true;
+        try
+        {
+            _livre = await Http.GetFromJsonAsync<LivreDetailDto>($"/api/livres/{Id}");
+        }
+        catch (HttpRequestException)
+        {
+            _livre = null;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task Emprunter()
+    {
+        _submitting = true;
+        _message = null;
+        
+
+
+        try
+        {
+            var resp = await Http.PostAsJsonAsync("/api/emprunts", new CreateEmpruntRequest { LivreId = Id });
+            if (resp.IsSuccessStatusCode)
+            {
+                _messageClass = "alert-success";
+                _message = "Emprunt confirmé (retour prévu dans 21 jours).";
+                await LoadLivre();
+            }
+            else
+            {
+                _messageClass = "alert-danger";
+                _message = $"Échec de l'emprunt (HTTP {(int)resp.StatusCode}).";
+            }
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+}

@@ -1,0 +1,25 @@
+<AuthorizeView Roles="@Roles">
+    <Authorized>
+        @ChildContent
+    </Authorized>
+    <NotAuthorized Context="authState">
+        @if (authState.User.Identity?.IsAuthenticated == true)
+        {
+            <div class="alert alert-danger mt-3">
+                Accès refusé : votre rôle ne permet pas d'accéder à cette page.
+            </div>
+        }
+        else
+        {
+            <RedirectToLogin />
+        }
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    [Parameter]
+    public string? Roles { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

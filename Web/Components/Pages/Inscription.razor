@@ -1,0 +1,78 @@
+﻿@page "/inscription"
+@rendermode InteractiveServer
+@inject JwtAuthStateProvider AuthStateProvider
+@inject NavigationManager Nav
+
+<PageTitle>Inscription - MediaLib</PageTitle>
+
+<h1>Inscription</h1>
+
+<div class="row">
+    <div class="col-md-5">
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+
+        <EditForm Model="_model" FormName="registration-form" OnValidSubmit="HandleRegister">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="mb-3">
+                <label class="form-label">Prénom</label>
+                <InputText class="form-control" @bind-Value="_model.Prenom" />
+                <ValidationMessage For="() => _model.Prenom" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Nom</label>
+                <InputText class="form-control" @bind-Value="_model.Nom" />
+                <ValidationMessage For="() => _model.Nom" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label" for="register-email">Email</label>
+                <InputText id="register-email" class="form-control" @bind-Value="_model.Email" />
+                <ValidationMessage For="() => _model.Email" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label" for="register-password">Mot de passe</label>
+                <InputText id="register-password" type="password" class="form-control" @bind-Value="_model.Password" />
+                <ValidationMessage For="() => _model.Password" />
+            </div>
+
+            <button type="submit" class="btn btn-primary" disabled="@_submitting">
+                @(_submitting ? "Création..." : "Créer un compte")
+            </button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private readonly RegisterRequest _model = new();
+    private string? _error;
+    private bool _submitting;
+
+    private async Task HandleRegister()
+    {
+        _error = null;
+        _submitting = true;
+
+        try
+        {
+            var (ok, error) = await AuthStateProvider.RegisterAsync(_model);
+            if (!ok)
+            {
+                _error = error ?? "Échec de l'inscription.";
+                return;
+            }
+
+            Nav.NavigateTo("/connexion", forceLoad: false);
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+}

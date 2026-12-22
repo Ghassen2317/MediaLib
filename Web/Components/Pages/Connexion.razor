@@ -1,0 +1,75 @@
+﻿@page "/connexion"
+@rendermode InteractiveServer
+@inject JwtAuthStateProvider AuthStateProvider
+@inject NavigationManager Nav
+
+<PageTitle>Connexion - MediaLib</PageTitle>
+
+<h1>Connexion</h1>
+
+<div class="row">
+    <div class="col-md-5">
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+
+        <EditForm Model="_model" FormName="login-form" OnValidSubmit="HandleLogin">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="mb-3">
+                <label class="form-label" for="login-email">Email</label>
+                <InputText id="login-email" class="form-control" @bind-Value="_model.Email" />
+                <ValidationMessage For="() => _model.Email" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label" for="login-password">Mot de passe</label>
+                <InputText id="login-password" type="password" class="form-control" @bind-Value="_model.Password" />
+                <ValidationMessage For="() => _model.Password" />
+            </div>
+
+            <button type="submit" class="btn btn-primary" disabled="@_submitting">
+                @(_submitting ? "Connexion..." : "Se connecter")
+            </button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    private readonly LoginRequest _model = new();
+    private string? _error;
+    private bool _submitting;
+
+    private async Task HandleLogin()
+    {
+        _error = null;
+        _submitting = true;
+
+        try
+        {
+            var (ok, error) = await AuthStateProvider.LoginAsync(_model);
+            if (!ok)
+            {
+                _error = error ?? "Échec de connexion.";
+                return;
+            }
+
+            var target = IsSafeLocalUrl(ReturnUrl) ? ReturnUrl! : "/";
+            Nav.NavigateTo(target, forceLoad: false);
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    private static bool IsSafeLocalUrl(string? url) =>
+        !string.IsNullOrWhiteSpace(url)
+        && url.StartsWith('/')
+        && !url.StartsWith("//");
+}

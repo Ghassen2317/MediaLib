@@ -1,0 +1,127 @@
+@inject HttpClient Http
+
+<section class="mt-4" aria-labelledby="book-returns-heading">
+    <h2 id="book-returns-heading" class="h5">Emprunts en cours pour ce livre</h2>
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div class="alert @_messageClass" role="alert">@_message</div>
+    }
+
+    @if (_loading)
+    {
+        <p>Chargement des emprunts...</p>
+    }
+    else if (_loans.Count == 0)
+    {
+        <p>Aucun emprunt en cours pour ce livre.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>Emprunteur</th>
+                        <th>Emprunté le</th>
+                        <th>Retour prévu</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var loan in _loans)
+                    {
+                        <tr>
+                            <td>@loan.UtilisateurNomComplet</td>
+                            <td>@loan.DateEmprunt.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                            <td>@loan.DateRetourPrevue.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                            <td class="text-end">
+                                <button type="button"
+                                        class="btn btn-sm btn-primary"
+                                        disabled="@(_returningId == loan.Id)"
+                                        @onclick="() => RetournerAsync(loan.Id)">
+                                    @(_returningId == loan.Id ? "Enregistrement..." : "Enregistrer le retour")
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter]
+    public int LivreId { get; set; }
+
+    [Parameter]
+    public EventCallback OnReturned { get; set; }
+
+    private List<EmpruntDto> _loans = [];
+    private int? _returningId;
+    private bool _loading = true;
+    private string? _message;
+    private string _messageClass = "alert-info";
+
+    protected override async Task OnParametersSetAsync() => await ChargerEmpruntsAsync();
+
+    private async Task ChargerEmpruntsAsync()
+    {
+        _loading = true;
+        try
+        {
+            var allLoans =
+                await Http.GetFromJsonAsync<List<EmpruntDto>>("/api/emprunts") ?? [];
+            _loans = allLoans
+                .Where(loan => loan.LivreId == LivreId && !loan.DateRetourEffective.HasValue)
+                .ToList();
+        }
+        catch (HttpRequestException ex)
+        {
+            _messageClass = "alert-danger";
+            _message = $"Impossible de charger les emprunts ({ex.StatusCode}).";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task RetournerAsync(int empruntId)
+    {
+        _message = null;
+        _returningId = empruntId;
+        try
+        {
+            using var response = await Http.PostAsync(
+                $"/api/emprunts/{empruntId}/retour",
+                content: null
+            );
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var detail = await response.Content.ReadAsStringAsync();
+                _messageClass = "alert-danger";
+                _message = string.IsNullOrWhiteSpace(detail)
+                    ? $"Échec du retour (HTTP {(int)response.StatusCode})."
+                    : detail;
+                return;
+            }
+
+            _messageClass = "alert-success";
+            _message = "Retour enregistré et stock mis à jour.";
+            await ChargerEmpruntsAsync();
+            await OnReturned.InvokeAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            _messageClass = "alert-danger";
+            _message = $"Erreur lors du retour ({ex.StatusCode}).";
+        }
+        finally
+        {
+            _returningId = null;
+        }
+    }
+}

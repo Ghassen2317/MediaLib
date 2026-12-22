@@ -1,0 +1,172 @@
+﻿@page "/suivi-emprunts"
+@rendermode InteractiveServer
+@inject HttpClient Http
+
+<AuthorizeContent Roles="Bibliothecaire,Admin">
+<PageTitle>Suivi des emprunts - MediaLib</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <h1 class="mb-0">Suivi des emprunts</h1>
+
+    <div class="form-check form-switch">
+        <input class="form-check-input"
+               type="checkbox"
+               id="enRetardSwitch"
+               checked="@_onlyOverdue"
+               @onchange="OnOverdueChangedAsync" />
+        <label class="form-check-label" for="enRetardSwitch">
+            En retard uniquement
+        </label>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_success))
+{
+    <div class="alert alert-success">@_success</div>
+}
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+@if (_loading)
+{
+    <p>Chargement des emprunts...</p>
+}
+else if (_emprunts.Count == 0)
+{
+    <p>Aucun emprunt trouvé.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Livre</th>
+                    <th>Utilisateur</th>
+                    <th>Emprunté le</th>
+                    <th>Retour prévu (21 j)</th>
+                    <th>Retourné le</th>
+                    <th>Statut</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var e in _emprunts)
+                {
+                    var isReturned = e.DateRetourEffective.HasValue;
+                    var isLate = !isReturned && e.DateRetourPrevue < DateTime.UtcNow;
+                    <tr class="@(isLate ? "table-danger" : "")">
+                        <td>@e.Id</td>
+                        <td><a href="@($"livres/{e.LivreId}")">@e.LivreTitre</a></td>
+                        <td>@e.UtilisateurNomComplet</td>
+                        <td>@e.DateEmprunt.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                        <td>@e.DateRetourPrevue.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                        <td>@(e.DateRetourEffective.HasValue ? e.DateRetourEffective.Value.ToLocalTime().ToString("dd/MM/yyyy") : "—")</td>
+                        <td>
+                            @if (isReturned)
+                            {
+                                <span class="badge bg-secondary">Retourné</span>
+                            }
+                            else if (isLate)
+                            {
+                                <span class="badge bg-danger">En retard</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-success">Actif</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            @if (!isReturned)
+                            {
+                                <button type="button"
+                                        class="btn btn-sm btn-primary"
+                                        disabled="@(_returningId == e.Id)"
+                                        @onclick="() => RetournerAsync(e.Id)">
+                                    @(_returningId == e.Id ? "Retour..." : "Retour")
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+</AuthorizeContent>
+
+@code {
+    private List<EmpruntDto> _emprunts = [];
+    private bool _onlyOverdue;
+    private bool _loading = true;
+    private int? _returningId;
+    private string? _error;
+    private string? _success;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ChargerEmpruntsAsync();
+    }
+
+    private async Task OnOverdueChangedAsync(ChangeEventArgs e)
+    {
+        _onlyOverdue = e.Value is bool value && value;
+        await ChargerEmpruntsAsync();
+    }
+
+    private async Task ChargerEmpruntsAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            var url = _onlyOverdue ? "/api/emprunts?enRetard=true" : "/api/emprunts";
+            _emprunts = await Http.GetFromJsonAsync<List<EmpruntDto>>(url) ?? [];
+        }
+        catch (HttpRequestException ex)
+        {
+            _error = $"Impossible de charger les emprunts ({ex.StatusCode}).";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task RetournerAsync(int empruntId)
+    {
+        _error = null;
+        _success = null;
+        _returningId = empruntId;
+
+        try
+        {
+            using var response = await Http.PostAsync($"/api/emprunts/{empruntId}/retour", content: null);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync();
+                _error = string.IsNullOrWhiteSpace(body)
+                    ? $"Échec du retour (HTTP {(int)response.StatusCode})."
+                    : body;
+                return;
+            }
+
+            _success = $"Retour enregistré pour l'emprunt #{empruntId}.";
+            await ChargerEmpruntsAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            _error = $"Erreur lors du retour ({ex.StatusCode}).";
+        }
+        finally
+        {
+            _returningId = null;
+        }
+    }
+}

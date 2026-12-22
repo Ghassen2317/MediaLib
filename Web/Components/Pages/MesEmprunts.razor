@@ -1,0 +1,94 @@
+﻿@page "/mes-emprunts"
+@rendermode InteractiveServer
+@inject HttpClient Http
+
+<AuthorizeContent>
+<PageTitle>Mes emprunts - MediaLib</PageTitle>
+
+<h1>Mes emprunts</h1>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+@if (_loading)
+{
+    <p>Chargement de vos emprunts...</p>
+}
+else if (_emprunts.Count == 0)
+{
+    <p>Vous n'avez aucun emprunt enregistré.</p>
+}
+else
+{
+    @if (_emprunts.Any(e =>
+        !e.DateRetourEffective.HasValue && e.DateRetourPrevue < DateTime.UtcNow))
+    {
+        <div class="alert alert-warning" role="alert">
+            Attention : au moins un de vos emprunts est en retard. Veuillez le rapporter à la bibliothèque.
+        </div>
+    }
+
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Livre</th>
+                <th>Emprunté le</th>
+                <th>Retour prévu (21 j)</th>
+                <th>Retourné le</th>
+                <th>Statut</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var e in _emprunts)
+            {
+                var isReturned = e.DateRetourEffective.HasValue;
+                var isLate = !isReturned && e.DateRetourPrevue < DateTime.UtcNow;
+                <tr>
+                    <td><a href="@($"livres/{e.LivreId}")">@e.LivreTitre</a></td>
+                    <td>@e.DateEmprunt.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                    <td>@e.DateRetourPrevue.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                    <td>@(e.DateRetourEffective.HasValue ? e.DateRetourEffective.Value.ToLocalTime().ToString("dd/MM/yyyy") : "—")</td>
+                    <td>
+                        @if (isReturned)
+                        {
+                            <span class="badge bg-secondary">Retourné</span>
+                        }
+                        else if (isLate)
+                        {
+                            <span class="badge bg-danger">En retard</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-success">Actif</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+</AuthorizeContent>
+
+@code {
+    private List<EmpruntDto> _emprunts = [];
+    private string? _error;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _emprunts = await Http.GetFromJsonAsync<List<EmpruntDto>>("/api/emprunts/moi") ?? [];
+        }
+        catch (HttpRequestException ex)
+        {
+            _error = $"Impossible de charger les emprunts ({ex.StatusCode}).";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

@@ -1,0 +1,131 @@
+﻿@page "/admin/utilisateurs"
+@rendermode InteractiveServer
+@inject HttpClient Http
+
+<AuthorizeContent Roles="Admin">
+<PageTitle>Administration - MediaLib</PageTitle>
+
+<h1>Administration des utilisateurs</h1>
+
+@if (!string.IsNullOrWhiteSpace(_message))
+{
+    <div class="alert @_messageClass">@_message</div>
+}
+
+@if (_loading)
+{
+    <p>Chargement...</p>
+}
+else
+{
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Nom complet</th>
+                <th>Email</th>
+                <th>Rôle</th>
+                <th>Statut</th>
+                <th class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var u in _users)
+            {
+                <tr>
+                    <td>@u.NomComplet</td>
+                    <td>@u.Email</td>
+                    <td>
+                        <select class="form-select form-select-sm w-auto d-inline"
+                                value="@u.Role"
+                                @onchange="@(e => ChangeRole(u.Id, e.Value?.ToString() ?? "Membre"))">
+                            <option value="Membre">Membre</option>
+                            <option value="Bibliothecaire">Bibliothecaire</option>
+                            <option value="Admin">Admin</option>
+                        </select>
+                    </td>
+                    <td>
+                        <span class="badge @(u.EstActif ? "bg-success" : "bg-danger")">
+                            @(u.EstActif ? "Actif" : "Bloqué")
+                        </span>
+                    </td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-secondary"
+                                @onclick="@(() => ToggleStatus(u.Id, !u.EstActif))">
+                            @(u.EstActif ? "Désactiver" : "Réactiver")
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+</AuthorizeContent>
+
+@code {
+    private List<AdminUserDto> _users = [];
+    private bool _loading = true;
+    private string? _message;
+    private string _messageClass = "alert-info";
+
+    protected override async Task OnInitializedAsync() => await LoadUsers();
+
+    private async Task LoadUsers()
+    {
+        _loading = true;
+        try
+        {
+            _users = await Http.GetFromJsonAsync<List<AdminUserDto>>("/api/utilisateurs") ?? [];
+        }
+        catch (HttpRequestException ex)
+        {
+            _messageClass = "alert-danger";
+            _message = $"Impossible de charger les utilisateurs ({ex.StatusCode}).";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ChangeRole(string userId, string role)
+    {
+        try
+        {
+            using var response = await Http.PutAsJsonAsync(
+                $"/api/utilisateurs/{userId}/role",
+                new UpdateUserRoleRequest { Role = role }
+            );
+            _messageClass = response.IsSuccessStatusCode ? "alert-success" : "alert-danger";
+            _message = response.IsSuccessStatusCode
+                ? "Rôle mis à jour."
+                : $"Échec (HTTP {(int)response.StatusCode}).";
+            await LoadUsers();
+        }
+        catch (HttpRequestException ex)
+        {
+            _messageClass = "alert-danger";
+            _message = $"Erreur lors de la modification du rôle ({ex.StatusCode}).";
+        }
+    }
+
+    private async Task ToggleStatus(string userId, bool estActif)
+    {
+        try
+        {
+            using var response = await Http.PutAsJsonAsync(
+                $"/api/utilisateurs/{userId}/statut",
+                new ToggleUserStatusRequest { EstActif = estActif }
+            );
+            _messageClass = response.IsSuccessStatusCode ? "alert-success" : "alert-danger";
+            _message = response.IsSuccessStatusCode
+                ? "Statut mis à jour."
+                : $"Échec (HTTP {(int)response.StatusCode}).";
+            await LoadUsers();
+        }
+        catch (HttpRequestException ex)
+        {
+            _messageClass = "alert-danger";
+            _message = $"Erreur lors de la modification du statut ({ex.StatusCode}).";
+        }
+    }
+}

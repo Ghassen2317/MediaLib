@@ -1,0 +1,198 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@using System.Text.Json
+@inject HttpClient Http
+@inject NavigationManager Nav
+
+<PageTitle>Accueil - MediaLib</PageTitle>
+
+<div class="p-4 p-md-5 mb-4 rounded-3 bg-light border">
+    <div class="container-fluid py-2">
+        <h1 class="display-6 fw-bold mb-2">MediaLib</h1>
+        <p class="col-md-8 fs-5 text-muted mb-3">
+            Médiathèque municipale : consultez le catalogue, empruntez vos ouvrages (21 jours) et suivez vos emprunts en ligne.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-primary" href="catalogue">Explorer le catalogue</a>
+            <AuthorizeView>
+                <Authorized>
+                    <a class="btn btn-outline-secondary" href="mes-emprunts">Mes emprunts</a>
+                </Authorized>
+                <NotAuthorized>
+                    <a class="btn btn-outline-primary" href="connexion">Connexion / Inscription</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </div>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="h4 mb-0">Derniers livres ajoutés</h2>
+    <a class="btn btn-sm btn-link" href="catalogue">Voir tout →</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_message))
+{
+    <div class="alert @_messageCss">@_message</div>
+}
+
+@if (_loading)
+{
+    <p>Chargement des nouveautés...</p>
+}
+else if (_derniersLivres.Count == 0)
+{
+    <p class="text-muted">Aucun livre disponible pour le moment.</p>
+}
+else
+{
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+        @foreach (var livre in _derniersLivres)
+        {
+            <div class="col">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-body d-flex flex-column">
+                        <h5 class="card-title mb-1">
+                            <a class="text-decoration-none" href="@($"livres/{livre.Id}")">@livre.Titre</a>
+                        </h5>
+                        <div class="text-muted small mb-2">
+                            @livre.AuteurNomComplet
+                            @if (!string.IsNullOrWhiteSpace(livre.CategorieLibelle))
+                            {
+                                <span> · @livre.CategorieLibelle</span>
+                            }
+                        </div>
+
+                        <div class="mt-auto pt-3 d-flex justify-content-between align-items-center">
+                            <span class="badge @(livre.NombreDisponibles > 0 ? "bg-success" : "bg-secondary")">
+                                @livre.NombreDisponibles / @livre.NombreExemplaires dispo
+                            </span>
+
+                            <AuthorizeView>
+                                <Authorized>
+                                    <button type="button"
+                                            class="btn btn-sm btn-success"
+                                            disabled="@(livre.NombreDisponibles <= 0 || _borrowingId == livre.Id)"
+                                            @onclick="@(() => EmprunterAsync(livre.Id))">
+                                        @(_borrowingId == livre.Id ? "Emprunt..." : "Emprunter")
+                                    </button>
+                                </Authorized>
+                                <NotAuthorized>
+                                    <a class="btn btn-sm btn-outline-primary"
+                                       href="@($"connexion?returnUrl={Uri.EscapeDataString($"/livres/{livre.Id}")}")">
+                                        Se connecter
+                                    </a>
+                                </NotAuthorized>
+                            </AuthorizeView>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<LivreSummaryDto> _derniersLivres = [];
+    private bool _loading = true;
+    private int? _borrowingId;
+    private string? _message;
+    private string _messageCss = "alert-info";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDerniersLivresAsync();
+    }
+
+    private async Task LoadDerniersLivresAsync()
+    {
+        _loading = true;
+        try
+        {
+            // Uses existing paginated endpoint; if your API supports tri/ordre, adjust query params as needed.
+            var response = await Http.GetAsync("api/livres?page=1&pageSize=6");
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync();
+                SetMessage($"Erreur de chargement (HTTP {(int)response.StatusCode}) : {body}", isError: true);
+                _derniersLivres = [];
+                return;
+            }
+
+            var result = await response.Content.ReadFromJsonAsync<PagedResult<LivreSummaryDto>>();
+            _derniersLivres = result?.Items.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            SetMessage($"Erreur de chargement : {ex.Message}", isError: true);
+            _derniersLivres = [];
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task EmprunterAsync(int livreId)
+    {
+        _message = null;
+        _borrowingId = livreId;
+
+        try
+        {
+            var resp = await Http.PostAsJsonAsync("api/emprunts", new CreateEmpruntRequest { LivreId = livreId });
+            if (resp.IsSuccessStatusCode)
+            {
+                SetMessage("Emprunt enregistré (retour prévu dans 21 jours).", isError: false);
+                await LoadDerniersLivresAsync();
+                return;
+            }
+
+            var detail = await TryReadProblemDetailAsync(resp);
+            SetMessage(detail ?? $"Impossible d'emprunter (HTTP {(int)resp.StatusCode}).", isError: true);
+        }
+        catch (Exception ex)
+        {
+            SetMessage($"Erreur lors de l'emprunt : {ex.Message}", isError: true);
+        }
+        finally
+        {
+            _borrowingId = null;
+        }
+    }
+
+    private void SetMessage(string text, bool isError)
+    {
+        _message = text;
+        _messageCss = isError ? "alert-danger" : "alert-info";
+    }
+
+    private static async Task<string?> TryReadProblemDetailAsync(HttpResponseMessage resp)
+    {
+        try
+        {
+            var raw = await resp.Content.ReadAsStringAsync();
+            if (string.IsNullOrWhiteSpace(raw))
+                return null;
+
+            using var doc = JsonDocument.Parse(raw);
+            if (doc.RootElement.TryGetProperty("detail", out var detail))
+                return detail.GetString();
+            if (doc.RootElement.TryGetProperty("title", out var title))
+                return title.GetString();
+            return raw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private sealed record PagedResult<T>(
+        IReadOnlyList<T> Items,
+        int Page,
+        int PageSize,
+        int TotalCount,
+        int TotalPages
+    );
+}

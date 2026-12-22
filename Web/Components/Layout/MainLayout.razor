@@ -1,0 +1,74 @@
+﻿@inherits LayoutComponentBase
+@inject NavigationManager Nav
+@inject JwtAuthStateProvider AuthState
+
+<div class="page">
+    <div class="sidebar">
+        <NavMenu />
+    </div>
+
+    <main>
+        <div class="top-row px-4 d-flex justify-content-between align-items-center">
+            <span class="fw-semibold text-secondary">MediaLib</span>
+
+            <AuthorizeView>
+                <Authorized>
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="small text-muted">
+                            @(context.User.FindFirst("email")?.Value ?? context.User.Identity?.Name)
+                        </span>
+                        <a class="btn btn-sm btn-outline-secondary" href="profil">Profil</a>
+                    </div>
+                </Authorized>
+                <NotAuthorized>
+                    <a class="btn btn-sm btn-primary" href="@LoginHref">Connexion</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+
+        <article class="content px-4 py-3">
+            <ErrorBoundary @ref="_errorBoundary">
+                <ChildContent>
+                    @Body
+                </ChildContent>
+                <ErrorContent Context="ex">
+                    <div class="alert alert-danger mt-3">
+                        <h5>Une erreur inattendue s'est produite.</h5>
+                        <p class="mb-2">@ex.Message</p>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="Recover">Réessayer</button>
+                    </div>
+                </ErrorContent>
+            </ErrorBoundary>
+        </article>
+    </main>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    Une erreur s'est produite.
+    <a href="" class="reload">Recharger</a>
+    <a class="dismiss">🗙</a>
+</div>
+
+@code {
+    private ErrorBoundary? _errorBoundary;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await AuthState.HydrateFromBrowserAsync();
+    }
+
+    private string LoginHref
+    {
+        get
+        {
+            var relative = Nav.ToBaseRelativePath(Nav.Uri);
+            var returnUrl = string.IsNullOrWhiteSpace(relative) ? "/" : "/" + relative.TrimStart('/');
+            return $"connexion?returnUrl={Uri.EscapeDataString(returnUrl)}";
+        }
+    }
+
+    private void Recover() => _errorBoundary?.Recover();
+}
